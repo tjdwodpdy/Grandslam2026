@@ -752,24 +752,20 @@ def batter_preparation(now):
     return 0., 0., 0.
 
 
-def uses_high_pitch_swing(target_y):
-    return target_y <= strike_zone.top + strike_zone.height / 3
-
-
-def batter_skeleton(progress, load=0., high_pitch=False):
-    """준비 자세에서 배트를 눕히고 수평 회전한 뒤 몸 앞에서 마무리한다."""
+def batter_skeleton(progress, load=0.):
+    """배트를 공 아래로 내린 뒤 몸통을 돌리며 위로 쓸어 올린다."""
     progress = max(0., min(1., progress))
     keys = [
         # 시간, 양손 위치 XYZ, 수평 회전각, 배트 기울기, 몸통 이동
         # 기존 팔꿈치 방향을 유지하고, 대기 자세의 팔을 약 90도인 ㄴ자로 맞춘다.
         (0., (407, 566, -13), 145, -65, 0),
-        (.20, (359, 636, 75), 155, 0, -12),
-        (.30, (432, 636, 48), 100, 0, 8),
-        (.43, (544, 636, -12), 0, 0, 28),
-        (.59, (460, 636, 160), -100, 0, 38),
-        (.73, (192, 636, 95), -200, 0, 30),
-        (.84, (327, 636, -80), -395, 0, 36),
-        (.88, (327, 636, -80), -395, 0, 36),
+        (.20, (359, 660, 75), 155, 18, -12),
+        (.30, (432, 650, 48), 100, 8, 8),
+        (.43, (544, 627, -12), 0, -14, 28),
+        (.59, (460, 592, 160), -100, -26, 38),
+        (.73, (192, 573, 95), -200, -32, 30),
+        (.84, (327, 565, -80), -395, -26, 36),
+        (.88, (327, 565, -80), -395, -26, 36),
         (1., (407, 566, -13), -215, -65, 0),
     ]
     hands = motion_curve([(k[0], pygame.Vector3(k[1])) for k in keys], progress)
@@ -778,15 +774,10 @@ def batter_skeleton(progress, load=0., high_pitch=False):
     # 스윙은 이전과 반대 방향. 마무리 후에는 같은 경로로 준비 자세를 회복한다.
     yaw = motion_curve([(k[0], float(k[2])) for k in keys], progress)
     elevation = motion_curve([(k[0], float(k[3])) for k in keys], progress)
-    if .20 <= progress <= .88:
-        # 보간 때문에 위아래로 흔들리지 않도록 회전 중 높이와 기울기를 고정한다.
-        hands.y = 636 - 14 * load
-        elevation = 0.
     turn = motion_curve([(k[0], float(k[4])) for k in keys], progress)
     yaw, elevation = math.radians(yaw), math.radians(elevation)
     axis = pygame.Vector3(math.cos(yaw)*math.cos(elevation),
                           math.sin(elevation), math.sin(yaw)*math.cos(elevation))
-    tip = hands + axis * 178
     arms = []
     extension = motion_curve([(0., 0.), (.20, 0.), (.43, 1.),
                               (.73, 1.), (.84, .25), (.88, .25), (1., 0.)], progress)
@@ -797,7 +788,7 @@ def batter_skeleton(progress, load=0., high_pitch=False):
     # 양쪽 어깨도 몸통과 회전해야 두 팔이 동시에 펴진다.
     shoulder_axis = pygame.Vector3(.16, 0, .987).lerp(
         pygame.Vector3(-flat.z, 0, flat.x), extension).normalize()
-    # 팔 길이를 유지하면서 손과 배트가 몸통 주위를 수평으로 돈다.
+    # 손과 배트가 상승하는 동안에도 팔 길이를 유지한다.
     arm_span = 2 * BATTER_ARM_LENGTH - 1
     shoulder_width = BATTER_SHOULDER_HALF_WIDTH
     target_reach = reach.normalize() * math.sqrt(arm_span**2 - shoulder_width**2)
@@ -956,8 +947,7 @@ def draw_foreground_batter():
     if game_state not in ("READY", "WINDUP", "PITCHING", "BATTED", "RESULT"):
         return
     progress, load, stride = batter_preparation(pygame.time.get_ticks())
-    hands3, tip3, turn, arms = batter_skeleton(
-        progress, load, high_pitch=uses_high_pitch_swing(ball_target_y))
+    hands3, tip3, turn, arms = batter_skeleton(progress, load)
     step, foot_axis, head_yaw = batter_field_turn(stride)
     x, floor = 330, 852
     screen_x, screen_floor = 360, 820

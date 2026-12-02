@@ -33,16 +33,23 @@ class GameTests(unittest.TestCase):
         self.assertGreater(contact.x, loaded.x)
         self.assertLess(contact.z, loaded.z)
 
-    def test_level_swing_extends_and_rotates_around_body(self):
+    def test_uppercut_rises_through_contact_and_rotates_around_body(self):
         for progress in (.43, .50, .59, .66, .73):
             hands, tip, _, arms = g.batter_skeleton(progress)
             for shoulder, elbow, grip in arms:
                 self.assertGreater(shoulder.distance_to(grip), 2 * g.BATTER_ARM_LENGTH - 3)
-        low_hands, low_tip, _, _ = g.batter_skeleton(.43)
-        high_hands, high_tip, _, _ = g.batter_skeleton(.73)
-        self.assertAlmostEqual(high_hands.y, low_hands.y)
-        for hands, tip in ((low_hands, low_tip), (high_hands, high_tip)):
-            self.assertAlmostEqual(tip.y, hands.y)
+        low_hands, low_tip, _, _ = g.batter_skeleton(.20)
+        contact_hands, contact_tip, _, _ = g.batter_skeleton(.43)
+        high_hands, high_tip, _, _ = g.batter_skeleton(.59)
+        self.assertGreater(low_tip.y, low_hands.y)
+        self.assertLess(contact_tip.y, contact_hands.y)
+        self.assertGreater(contact_tip.x, contact_hands.x)
+        self.assertLess(high_hands.y, contact_hands.y)
+        self.assertLess(high_tip.y, contact_tip.y)
+        for frame in range(25, 59):
+            tip_before = g.project_batter(g.batter_skeleton(frame / 100)[1])
+            tip_after = g.project_batter(g.batter_skeleton((frame + 1) / 100)[1])
+            self.assertLess(tip_after.y, tip_before.y)
         hands, tip, _, _ = g.batter_skeleton(.73)
         self.assertGreater(hands.z, 0)
         self.assertGreater(tip.z, hands.z)
@@ -170,30 +177,6 @@ class GameTests(unittest.TestCase):
         self.assertLess(coil, 1)
         self.assertEqual(stride, 1)
 
-    def test_swing_stays_level_for_all_pitch_heights(self):
-        boundary = g.strike_zone.top + g.strike_zone.height / 3
-        for height in (g.strike_zone.top - 80, g.strike_zone.top, boundary):
-            self.assertTrue(g.uses_high_pitch_swing(height))
-        self.assertFalse(g.uses_high_pitch_swing(boundary + 1))
-        self.assertFalse(g.uses_high_pitch_swing(g.strike_zone.centery))
-        hands, tip, _, _ = g.batter_skeleton(.43, high_pitch=True)
-        self.assertAlmostEqual(hands.y, tip.y)
-        self.assertGreater(tip.x, hands.x)
-        low_hands, low_tip, _, _ = g.batter_skeleton(.43)
-        self.assertAlmostEqual(low_tip.y, low_hands.y)
-        for frame in range(101):
-            h, t, _, arms = g.batter_skeleton(frame / 100, high_pitch=True)
-            self.assertAlmostEqual(h.distance_to(t), 178)
-            for shoulder, elbow, grip in arms:
-                self.assertAlmostEqual(shoulder.distance_to(elbow), g.BATTER_ARM_LENGTH)
-                self.assertAlmostEqual(elbow.distance_to(grip), g.BATTER_ARM_LENGTH)
-
-        for high in (False, True):
-            for frame in range(20, 89):
-                hands, tip, _, _ = g.batter_skeleton(frame / 100, high_pitch=high)
-                self.assertAlmostEqual(hands.y, 636)
-                self.assertAlmostEqual(tip.y, hands.y)
-
     def test_rear_foot_moves_back_and_knee_bends_after_contact(self):
         before = g.batter_leg_pose(True, 0, 1, .43)
         finish = g.batter_leg_pose(True, 0, 1, .88)
@@ -207,16 +190,15 @@ class GameTests(unittest.TestCase):
                          g.batter_leg_pose(True, 0, 0, 0))
 
     def test_follow_through_wraps_in_front_of_body(self):
-        for high in (False, True):
-            h0, t0, _, _ = g.batter_skeleton(.73, high_pitch=high)
-            hands, tip, _, arms = g.batter_skeleton(.84, high_pitch=high)
-            self.assertLess(hands.z, -75)
-            self.assertLess(tip.z, hands.z - 80)
-            self.assertGreater(abs(tip.x - hands.x), 110)
-            for shoulder, elbow, grip in arms:
-                self.assertLess(shoulder.distance_to(grip), 150)
-                self.assertAlmostEqual(shoulder.distance_to(elbow), g.BATTER_ARM_LENGTH)
-                self.assertAlmostEqual(elbow.distance_to(grip), g.BATTER_ARM_LENGTH)
+        hands, tip, _, arms = g.batter_skeleton(.84)
+        self.assertLess(hands.z, -75)
+        self.assertLess(tip.z, hands.z - 80)
+        self.assertGreater(abs(tip.x - hands.x), 110)
+        self.assertLess(tip.y, hands.y)
+        for shoulder, elbow, grip in arms:
+            self.assertLess(shoulder.distance_to(grip), 155)
+            self.assertAlmostEqual(shoulder.distance_to(elbow), g.BATTER_ARM_LENGTH)
+            self.assertAlmostEqual(elbow.distance_to(grip), g.BATTER_ARM_LENGTH)
 
     def test_finish_holds_until_next_windup(self):
         g.windup_start = 0
@@ -237,17 +219,15 @@ class GameTests(unittest.TestCase):
         g.game_state = 'RESULT'
         g.windup_start = 0
         g.swing_started = 1500
-        for target_y in (g.strike_zone.top, g.strike_zone.bottom):
-            g.ball_target_y = target_y
-            g.screen.fill((0, 0, 0))
-            with patch.object(g.pygame.time, 'get_ticks', return_value=4000):
-                g.draw_foreground_batter()
-            pixels = g.pygame.PixelArray(g.screen)
-            barrel = g.screen.map_rgb((219, 165, 96))
-            visible = sum(pixels[x, y] == barrel for x in range(1280)
-                          for y in range(900))
-            del pixels
-            self.assertGreater(visible, 200)
+        g.screen.fill((0, 0, 0))
+        with patch.object(g.pygame.time, 'get_ticks', return_value=4000):
+            g.draw_foreground_batter()
+        pixels = g.pygame.PixelArray(g.screen)
+        barrel = g.screen.map_rgb((219, 165, 96))
+        visible = sum(pixels[x, y] == barrel for x in range(1280)
+                      for y in range(900))
+        del pixels
+        self.assertGreater(visible, 200)
 
     def setUp(self):
         g.new_game()
