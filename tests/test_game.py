@@ -42,11 +42,11 @@ class GameTests(unittest.TestCase):
         contact_hands, contact_tip, _, _ = g.batter_skeleton(.43)
         high_hands, high_tip, _, _ = g.batter_skeleton(.59)
         self.assertGreater(low_tip.y, low_hands.y)
-        self.assertLess(contact_tip.y, contact_hands.y)
+        self.assertLess(contact_tip.y, low_tip.y)
         self.assertGreater(contact_tip.x, contact_hands.x)
         self.assertLess(high_hands.y, contact_hands.y)
         self.assertLess(high_tip.y, contact_tip.y)
-        for frame in range(25, 59):
+        for frame in range(37, 59):
             tip_before = g.project_batter(g.batter_skeleton(frame / 100)[1])
             tip_after = g.project_batter(g.batter_skeleton((frame + 1) / 100)[1])
             self.assertLess(tip_after.y, tip_before.y)
@@ -59,6 +59,24 @@ class GameTests(unittest.TestCase):
             h1, t1, _, _ = g.batter_skeleton((frame + 1) / 100)
             a, b = t0 - h0, t1 - h1
             self.assertLess(a.x * b.z - a.z * b.x, 0)
+
+    def test_uppercut_barrel_crosses_lower_third_of_strike_zone(self):
+        g.game_state = 'PITCHING'
+        g.windup_start = 0
+        g.swing_started = 1500
+        g.screen.fill((0, 0, 0))
+        impact_time = 1500 + .43 * g.SWING_DURATION
+        with patch.object(g.pygame.time, 'get_ticks', return_value=impact_time):
+            g.draw_foreground_batter()
+        zone = g.strike_zone
+        barrel = g.screen.map_rgb((219, 165, 96))
+        with g.pygame.PixelArray(g.screen) as pixels:
+            barrel_rows = [y for x in range(zone.left, zone.right)
+                           for y in range(zone.top, zone.bottom)
+                           if pixels[x, y] == barrel]
+        self.assertTrue(barrel_rows)
+        self.assertGreater(sum(barrel_rows) / len(barrel_rows),
+                           zone.bottom - zone.height / 3)
 
     def test_preparation_flows_into_swing(self):
         g.game_state = 'WINDUP'
