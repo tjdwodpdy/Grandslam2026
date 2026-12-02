@@ -123,6 +123,7 @@ swing_started = None
 swing_origin = None
 windup_return_pose = None
 BATTED_SPEED = 1.35
+GROUNDER_FLIGHT_FRACTION = 0.42
 
 cursor_visible = None
 
@@ -1977,7 +1978,7 @@ def start_batted_ball(result):
 
     batted_play = dict(result=result, points=points, arc=arc, duration=round(duration / BATTED_SPEED),
                        grounder=grounder, start=pygame.time.get_ticks(),
-                       contact=(ball_x, ball_y))
+                       contact=(ball_x, ball_y), contact_radius=ball_radius)
     game_state = "BATTED"
     message = "파울!" if result == "FOUL" else "홈런!" if result == "HOMERUN" else "타구가 날아갑니다!"
 
@@ -1999,14 +2000,27 @@ def batted_pose(progress):
         a, b = points[0], points[-1]
         ground_x = a[0] + (b[0] - a[0]) * progress
         ground_y = a[1] + (b[1] - a[1]) * progress
-    # 투구 도착 위치에서 끊김 없이 지면상의 타구 경로로 이어진다.
-    settle = max(0.0, 1 - progress / 0.22) if play["grounder"] else 1 - progress
-    x = ground_x + (play["contact"][0] - HOME_POSITION[0]) * settle
-    height = (HOME_POSITION[1] - play["contact"][1]) * settle
+    contact_x, contact_y = play["contact"]
+    home_x, home_y = points[0]
+    if play["grounder"]:
+        flight = min(1.0, progress / GROUNDER_FLIGHT_FRACTION)
+        remaining = 1 - flight
+        # 임팩트 위치에서 출발해 착지할 때 내야 경로와 진행 방향을 맞춘다.
+        ground_x += (contact_x - home_x) * remaining ** 2
+        contact_radius = play["contact_radius"]
+        contact_height = home_y - contact_y - contact_radius
+        ground_y -= min(0.0, contact_height) * remaining ** 2
+        contact_height = max(0.0, contact_height)
+        # 짧은 포물선으로 떠올랐다가 착지한 뒤 공의 아랫면이 지면을 따라간다.
+        height = remaining * (contact_height + (contact_height + 80) * flight)
+        radius = contact_radius * (1 - progress) + 3 * progress
+        return ground_x, ground_y - height - radius, ground_x, ground_y, radius
+
+    settle = 1 - progress
+    x = ground_x + (contact_x - home_x) * settle
+    height = (home_y - contact_y) * settle
     # 비행 전체에 걸친 포물선: 중간에 착지하거나 구르는 구간이 없다.
     height += play["arc"] * 4 * progress * (1 - progress)
-    if play["grounder"] and play["result"] not in ("SINGLE", "TRIPLE") and progress > 0.22:
-        height += abs(math.sin(progress * math.pi * 7)) * 10 * (1 - progress)
     radius = max(3, 18 * (1 - progress) + 3 * progress)
     return x, ground_y - height, ground_x, ground_y, radius
 

@@ -486,6 +486,39 @@ class GameTests(unittest.TestCase):
                          (1400, 1300, 1200, 1100, 1500))
         self.assertFalse(g.settings_open)
 
+    def test_grounders_launch_from_contact_and_roll_after_landing(self):
+        g.ball_x = g.strike_zone.centerx + 65
+        g.ball_radius = 24
+        landing = g.GROUNDER_FLIGHT_FRACTION
+        for result in ('GROUND', 'SINGLE'):
+            for contact_y in (g.strike_zone.centery, g.strike_zone.bottom, g.HOME_POSITION[1] + 10):
+                with self.subTest(result=result, contact_y=contact_y):
+                    g.ball_y = contact_y
+                    with patch.object(g.random, 'choice', side_effect=lambda options: options[-1]), \
+                         patch.object(g.random, 'random', return_value=.25):
+                        g.start_batted_ball(result)
+                    self.assertTrue(g.batted_play['grounder'])
+                    x, y, _, _, radius = g.batted_pose(0)
+                    self.assertEqual((x, y, radius), (g.ball_x, contact_y, g.ball_radius))
+                    self.assertLess(g.batted_pose(landing / 4)[1], contact_y)
+                    _, y, _, ground_y, radius = g.batted_pose(landing - .001)
+                    self.assertGreater(ground_y - (y + radius), 0)
+                    self.assertLess(ground_y - (y + radius), 2)
+                    for frame in (landing, .5, .75, 1.):
+                        x, y, ground_x, ground_y, radius = g.batted_pose(frame)
+                        self.assertEqual(x, ground_x)
+                        self.assertAlmostEqual(y + radius, ground_y)
+                    self.assertEqual(g.batted_pose(1)[2:4], g.batted_play['points'][-1])
+
+    def test_fly_ball_single_keeps_its_full_airborne_path(self):
+        g.ball_x, g.ball_y = g.strike_zone.center
+        with patch.object(g.random, 'random', return_value=.75):
+            g.start_batted_ball('SINGLE')
+        self.assertFalse(g.batted_play['grounder'])
+        self.assertEqual(g.batted_pose(0)[:2], g.strike_zone.center)
+        _, y, _, ground_y, _ = g.batted_pose(.75)
+        self.assertLess(y, ground_y)
+
     def test_drawing_both_roles_and_foul(self):
         for half in ('TOP', 'BOTTOM'):
             g.half = half
