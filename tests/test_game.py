@@ -60,7 +60,7 @@ class GameTests(unittest.TestCase):
             a, b = t0 - h0, t1 - h1
             self.assertLess(a.x * b.z - a.z * b.x, 0)
 
-    def test_uppercut_barrel_crosses_lower_third_of_strike_zone(self):
+    def test_uppercut_barrel_crosses_center_of_strike_zone(self):
         g.game_state = 'PITCHING'
         g.windup_start = 0
         g.swing_started = 1500
@@ -71,12 +71,7 @@ class GameTests(unittest.TestCase):
         zone = g.strike_zone
         barrel = g.screen.map_rgb((219, 165, 96))
         with g.pygame.PixelArray(g.screen) as pixels:
-            barrel_rows = [y for x in range(zone.left, zone.right)
-                           for y in range(zone.top, zone.bottom)
-                           if pixels[x, y] == barrel]
-        self.assertTrue(barrel_rows)
-        self.assertGreater(sum(barrel_rows) / len(barrel_rows),
-                           zone.bottom - zone.height / 3)
+            self.assertEqual(pixels[zone.center], barrel)
 
     def test_preparation_flows_into_swing(self):
         g.game_state = 'WINDUP'
